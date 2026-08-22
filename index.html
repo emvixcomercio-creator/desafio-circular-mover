@@ -973,6 +973,7 @@ function exitGame(){
 ========================================================= */
 const CADASTRO_KEY = 'circularMoverCadastros';
 let jogadorRegistrado = false;
+let currentPlayerName = '';
 
 function handleIniciarDesafio(){
   if(jogadorRegistrado){
@@ -1026,6 +1027,7 @@ document.getElementById('cadastroForm').addEventListener('submit', (e) => {
 
   salvarCadastro(nome, telefone, email);
   jogadorRegistrado = true;
+  currentPlayerName = nome;
   nomeEl.value = '';
   telEl.value = '';
   emailEl.value = '';
@@ -1208,7 +1210,7 @@ function endGame(){
   document.getElementById('resultScore').textContent = Math.round(state.score);
   document.getElementById('resultLevel').textContent = currentLevel(state.score);
   document.getElementById('resultCombo').textContent = 'x' + state.bestCombo;
-  saveRankingEntry(Math.round(state.score), currentLevel(state.score), state.bestCombo);
+  saveRankingEntry(Math.round(state.score), currentLevel(state.score), state.bestCombo, currentPlayerName);
   goTo('results');
 }
 
@@ -1579,11 +1581,11 @@ function loadRanking(){
   }
 }
 
-function saveRankingEntry(score, level, bestCombo){
+function saveRankingEntry(score, level, bestCombo, nome){
   const data = loadRanking();
   const now = new Date();
   const time = now.getHours().toString().padStart(2,'0') + ':' + now.getMinutes().toString().padStart(2,'0');
-  data.entries.push({ score, level, bestCombo, time });
+  data.entries.push({ score, level, bestCombo, time, nome: nome || 'Jogador' });
   data.entries.sort((a,b) => b.score - a.score);
   data.entries = data.entries.slice(0, 10);
   localStorage.setItem(RANKING_KEY, JSON.stringify(data));
@@ -1605,7 +1607,7 @@ function renderRanking(){
     row.innerHTML = `
       <div class="rank-pos">${i+1}º</div>
       <div class="rank-info">
-        <div class="rank-name">Jogador · Nível ${entry.level}</div>
+        <div class="rank-name">${entry.nome || 'Jogador'} · Nível ${entry.level}</div>
         <div class="rank-time">${entry.time} · melhor combo x${entry.bestCombo}</div>
       </div>
       <div class="rank-score">${entry.score}</div>
