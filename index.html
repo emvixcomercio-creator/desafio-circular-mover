@@ -468,8 +468,8 @@
   }
   .hud-combo-value{
     font-weight:900; color:#ffb020;
-    -webkit-text-stroke:2px #6b3600;
-    paint-order:stroke fill;
+    /* sem contorno escuro por opcao visual (pedido do cliente): o traco de 2px
+       marrom em volta do numero pesava demais. Fica so o amarelo limpo. */
     line-height:1.05;
     font-size:clamp(26px,5.6cqh,38px);
   }
@@ -499,6 +499,59 @@
   }
 
   /* selo que aparece no centro da tela quando o jogador bate o combo máximo (x5) */
+  /* ===================== TREMORES DE TELA =====================
+     So translate, sem rotate: girar obriga o navegador a redesenhar as artes
+     grandes (carro e fundo) a cada quadro. Foi exatamente isso que travava a
+     onda no jogo 2 - deslocar so move camadas prontas na GPU. */
+  .screen-shake{ animation:shake .28s ease; }
+  @keyframes shake{
+    0%,100%{ transform:translateX(0); }
+    25%{ transform:translateX(-7px); }
+    75%{ transform:translateX(7px); }
+  }
+
+  /* tremor forte do evento: mais longo e nas duas direcoes */
+  .wave-shake{ animation:waveShake .75s cubic-bezier(.36,.07,.19,.97); }
+  @keyframes waveShake{
+    0%   { transform:translate(0,0); }
+    8%   { transform:translate(-13px,8px); }
+    18%  { transform:translate(12px,-9px); }
+    28%  { transform:translate(-10px,-6px); }
+    38%  { transform:translate(9px,7px); }
+    50%  { transform:translate(-7px,4px); }
+    62%  { transform:translate(5px,-4px); }
+    74%  { transform:translate(-4px,3px); }
+    86%  { transform:translate(2px,-2px); }
+    100% { transform:translate(0,0); }
+  }
+
+  /* aviso do evento (mesma linguagem do "Combo Maximo!") */
+  .wave-callout{
+    position:absolute; z-index:26;
+    left:50%; top:38%;
+    transform:translate(-50%,-50%) scale(0.4);
+    text-align:center;
+    opacity:0; pointer-events:none;
+  }
+  .wave-callout .wc-title{
+    display:block;
+    font-weight:900; text-transform:uppercase;
+    font-size:clamp(22px,5.4cqh,36px);
+    color:#43e08a;
+    -webkit-text-stroke:2.5px #08331d; paint-order:stroke fill;
+    letter-spacing:0.5px; white-space:nowrap;
+    text-shadow:0 0 20px rgba(67,224,138,0.9);
+  }
+  .wave-callout .wc-sub{
+    display:block;
+    font-weight:800; text-transform:uppercase;
+    font-size:clamp(13px,2.6cqh,18px);
+    color:#ffe14d;
+    -webkit-text-stroke:1.5px #6b3600; paint-order:stroke fill;
+    margin-top:0.4cqh; white-space:nowrap;
+  }
+  .wave-callout.show{ animation:comboMaxCallout 1.2s cubic-bezier(.2,.9,.3,1.2) forwards; }
+
   .combo-max-callout{
     position:absolute; z-index:20;
     left:50%; top:38%;
@@ -911,6 +964,11 @@
     </div>
     <div class="combo-max-callout" id="comboMaxCallout">Combo Máximo!</div>
 
+    <div class="wave-callout" id="waveCallout">
+      <span class="wc-title">Desmonte Total!</span>
+      <span class="wc-sub">Pontos em dobro</span>
+    </div>
+
     <!-- placar/nível reais dentro do balão vazio da arte -->
     <div class="hud-footer">
       <div class="hud-footer-score" id="footerScoreValue">0</div>
@@ -1123,6 +1181,20 @@ const GAME_DURATION = 45;
 const LEVEL_STEP = 300;
 const MOVER_DURATION = 5000;
 
+/* ===================== EVENTO "DESMONTE TOTAL" =====================
+   Equivalente a Onda de Minerio do jogo 2, mas calibrado pra este jogo, que
+   e de ARRASTAR e nao de tocar. Tocar resolve uma peca num gesto instantaneo,
+   entao la encher a tela multiplica a acao; aqui cada peca custa 1-2s (pegar,
+   levar ao cesto, soltar) e so da pra fazer uma por vez. Encher demais faria
+   as pecas expirarem sem chance, viraria frustracao e ainda poluiria a arte do
+   carro. Por isso o evento sobe o teto de 4 para 7 (nao mais) e a emocao vem
+   principalmente dos PONTOS EM DOBRO, que criam urgencia sem exigir mais maos. */
+const WAVE_INTERVAL = 15000;   // de quanto em quanto tempo o evento volta
+const WAVE_DURATION = 6000;    // quanto tempo os pontos ficam dobrados
+const WAVE_MAX_ITEMS = 7;      // teto de pecas durante o evento (fora dele: 4)
+const WAVE_BURST_COUNT = 5;    // quantas pecas entram no "boom" inicial
+const WAVE_BURST_STAGGER = 130;// intervalo entre elas, pra nao nascerem todas juntas
+
 /* carro vai se desmontando visualmente conforme o tempo passa, com dissolve suave entre estágios */
 const CAR_STAGES = [
   'assets/car-stages-v2/stage1.png',
@@ -1218,6 +1290,8 @@ const SELO_MOVER_SVG = `<svg viewBox="0 0 100 100" width="100%" height="100%">
 let state = null;
 let spawnTimer = null;
 let timerRAF = null;
+let waveTimeout = null;
+let waveEndTimeout = null;
 
 function freshState(){
   return {
@@ -1226,6 +1300,7 @@ function freshState(){
     bestCombo:1,
     moverActive:false,
     moverEndsAt:0,
+    waveActive:false,
     timeLeft:GAME_DURATION,
     startTime:0,
     running:false,
@@ -1253,12 +1328,17 @@ function startGame(){
   spawnTimer = setInterval(spawnItem, 1100);
   timerRAF = requestAnimationFrame(tickTimer);
   setTimeout(spawnItem, 300);
+  scheduleWave();
 }
 
 function stopGame(silent){
   state && (state.running = false);
   if(spawnTimer){ clearInterval(spawnTimer); spawnTimer = null; }
   if(timerRAF){ cancelAnimationFrame(timerRAF); timerRAF = null; }
+  if(waveTimeout){ clearTimeout(waveTimeout); waveTimeout = null; }
+  if(waveEndTimeout){ clearTimeout(waveEndTimeout); waveEndTimeout = null; }
+  document.getElementById('app').classList.remove('screen-shake','wave-shake');
+  document.getElementById('waveCallout').classList.remove('show');
   document.getElementById('playArea').querySelectorAll('.spawn-item').forEach(el => { gsap.killTweensOf(el); el.remove(); });
   if(!silent && state) endGame();
 }
@@ -1344,11 +1424,62 @@ function triggerComboMaxCallout(){
 /* =========================================================
    SPAWN DE ITENS
 ========================================================= */
+/* =========================================================
+   EVENTO "DESMONTE TOTAL" (periodico: mais pecas + pontos em dobro)
+========================================================= */
+function scheduleWave(){
+  if(!state || !state.running) return;
+  waveTimeout = setTimeout(triggerWave, WAVE_INTERVAL);
+}
+
+function triggerWave(){
+  if(!state || !state.running) return;
+
+  state.waveActive = true;
+
+  const callout = document.getElementById('waveCallout');
+  callout.classList.remove('show');
+  void callout.offsetWidth;              // reinicia a animacao
+  callout.classList.add('show');
+
+  const app = document.getElementById('app');
+  app.classList.remove('screen-shake', 'wave-shake');
+  void app.offsetWidth;
+  app.classList.add('wave-shake');
+  setTimeout(() => app.classList.remove('wave-shake'), 800);
+
+  for(let i = 0; i < WAVE_BURST_COUNT; i++){
+    setTimeout(spawnItem, i * WAVE_BURST_STAGGER);
+  }
+
+  waveEndTimeout = setTimeout(() => {
+    if(state) state.waveActive = false;
+  }, WAVE_DURATION);
+
+  scheduleWave();
+}
+
+/* tremor curto de erro - usado no cesto errado e na peca de perigo */
+function shakeErro(){
+  const app = document.getElementById('app');
+  if(app.classList.contains('wave-shake')) return;   // nao atropela o tremor do evento
+  app.classList.remove('screen-shake');
+  void app.offsetWidth;
+  app.classList.add('screen-shake');
+  setTimeout(() => app.classList.remove('screen-shake'), 320);
+}
+
 function spawnItem(){
   if(!state || !state.running) return;
-  if(state.activeItems.size >= 4) return;
+  const maxItems = state.waveActive ? WAVE_MAX_ITEMS : 4;
+  if(state.activeItems.size >= maxItems) return;
 
-  const freeSlots = [0,1,2,3].filter(i => !state.occupiedSlots.has(i));
+  /* durante o evento a grade vira 3x3 (9 lugares) pra caber a leva sem as pecas
+     nascerem grudadas; fora dele continua 2x2, que e o ritmo normal do jogo */
+  const cols = state.waveActive ? 3 : 2;
+  const rows = state.waveActive ? 3 : 2;
+  const freeSlots = Array.from({length: cols * rows}, (_, i) => i)
+                         .filter(i => !state.occupiedSlots.has(i));
   if(freeSlots.length === 0) return;
   const slot = freeSlots[Math.floor(Math.random() * freeSlots.length)];
   state.occupiedSlots.add(slot);
@@ -1389,14 +1520,16 @@ function spawnItem(){
   el.dataset.slot = slot;
   if(data.bin) el.dataset.bin = data.bin;
 
-  // grade de 4 posições (2 colunas x 2 linhas) com leve variação, pra nunca nascer grudada
+  /* grade com leve variacao, pra nunca nascer grudada: 2x2 no ritmo normal e
+     3x3 durante o evento. No evento a faixa vertical tambem abre um pouco
+     (26%-68% em vez de 30%-62%), senao 3 linhas ficariam apertadas demais. */
   const margin = 30;
   const itemSize = 76;
-  const zoneTop = rect.height * 0.30;
-  const zoneBottom = rect.height * 0.62;
-  const colW = Math.max(itemSize, (rect.width - margin * 2) / 2);
-  const rowH = Math.max(itemSize, (zoneBottom - zoneTop) / 2);
-  const col = slot % 2, row = Math.floor(slot / 2);
+  const zoneTop = rect.height * (state.waveActive ? 0.26 : 0.30);
+  const zoneBottom = rect.height * (state.waveActive ? 0.68 : 0.62);
+  const colW = Math.max(itemSize, (rect.width - margin * 2) / cols);
+  const rowH = Math.max(itemSize, (zoneBottom - zoneTop) / rows);
+  const col = slot % cols, row = Math.floor(slot / cols);
   const jitterX = (colW - itemSize) * 0.3;
   const jitterY = (rowH - itemSize) * 0.3;
   const baseX = margin + col * colW + (colW - itemSize) / 2;
@@ -1610,12 +1743,13 @@ function resolveDrop(el, bin){
     state.combo++;
     state.bestCombo = Math.max(state.bestCombo, comboMultiplier(state.combo));
     const mult = comboMultiplier(state.combo);
-    const points = 10 * mult * (state.moverActive ? 2 : 1);
+    const points = 10 * mult * (state.moverActive ? 2 : 1) * (state.waveActive ? 2 : 1);
     state.score += points;
     showFloatText(el, '+' + points, 'positive');
   } else {
     state.combo = 0;
     showFloatText(el, 'ERRO', 'negative');
+    shakeErro();   // errar o cesto agora se SENTE, nao so aparece escrito
   }
   updateHud();
 }
@@ -1631,6 +1765,7 @@ function triggerDanger(el){
   state.score = Math.max(0, state.score - 50);
   state.combo = 0;
   showFloatText(el, '-50', 'negative');
+  shakeErro();
   updateHud();
 }
 
