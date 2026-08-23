@@ -453,11 +453,15 @@
   #timeBarFill{ background:linear-gradient(90deg,#ffb020,#ffd166); }
   #timeBarFill.warn{ background:linear-gradient(90deg,#ff3b3b,#ff8a8a); }
 
-  /* combo real, no canto onde a arte nova deixou o espaço livre */
+  /* combo centralizado logo acima do balao do placar. Antes ficava no canto
+     inferior esquerdo (left:3%) e cobria a legenda "(Metais/Plasticos)" da
+     lixeira verde. As dropzones ocupam so as laterais (0-33% e 67-100%),
+     entao a faixa central esta livre e o combo alinha na mesma coluna do
+     balao (left/width iguais aos do .hud-footer). */
   .hud-combo{
     position:absolute; z-index:15;
-    left:3%; bottom:2%; width:20%;
-    display:flex; flex-direction:column; align-items:flex-start;
+    left:33.2%; top:79.5%; width:33.2%;
+    display:flex; flex-direction:column; align-items:center;
   }
   .hud-combo-label{
     font-weight:800; color:#fff;
@@ -663,9 +667,12 @@
     background:transparent;
     border:none;
     padding:0;
-    box-shadow:0 8px 18px rgba(0,0,0,0.35), 0 0 22px rgba(255,196,0,0.7);
+    box-shadow:none;   /* mesmo motivo do .danger: halo retangular virava "cartao" */
   }
-  .spawn-item.special svg{ width:100%; height:100%; display:block; }
+  .spawn-item.special svg{
+    width:100%; height:100%; display:block;
+    filter:drop-shadow(0 0 6px rgba(255,196,0,0.95)) drop-shadow(0 0 16px rgba(255,196,0,0.6)) drop-shadow(0 4px 8px rgba(0,0,0,0.5));
+  }
   .spawn-item.part{
     background:transparent;
     border:none;
@@ -682,9 +689,16 @@
     background:transparent;
     border:none;
     padding:10px;
-    box-shadow:0 8px 18px rgba(0,0,0,0.3), 0 0 26px rgba(255,45,85,0.75);
+    /* sem box-shadow: ele desenhava um halo RETANGULAR de 26px em volta da
+       peca e, sobre a lataria azul do carro, o vermelho translucido clareava
+       a area e lia como um "cartao branco" atras do X. O brilho passou pro
+       proprio SVG, acompanhando o formato do X - mesma correcao do jogo 2. */
+    box-shadow:none;
   }
-  .spawn-item.danger svg{ width:100%; height:100%; display:block; filter:drop-shadow(0 4px 8px rgba(0,0,0,0.45)); }
+  .spawn-item.danger svg{
+    width:100%; height:100%; display:block;
+    filter:drop-shadow(0 0 6px rgba(255,45,85,0.95)) drop-shadow(0 0 14px rgba(255,45,85,0.55)) drop-shadow(0 4px 8px rgba(0,0,0,0.5));
+  }
   .spawn-item.dragging{
     cursor:grabbing;
     box-shadow:0 16px 32px rgba(0,0,0,0.55), 0 0 28px rgba(0,217,255,0.6);
@@ -957,7 +971,7 @@
       <div class="hud-chip-bar"><div class="hud-chip-bar-fill" id="timeBarFill" style="width:100%"></div></div>
     </div>
 
-    <!-- combo real, no canto que a arte nova deixou livre -->
+    <!-- combo real, centralizado logo acima do balao do placar -->
     <div class="hud-combo">
       <div class="hud-combo-label">Combo</div>
       <div class="hud-combo-value" id="comboValue">x1</div>
@@ -1696,6 +1710,10 @@ function returnToSpawn(el){
   el.style.top = el.dataset.spawnTop + 'px';
   setTimeout(() => {
     el.classList.remove('returning');
+    /* se o jogador ja pegou a peca de novo nesses 380ms, religar a flutuacao
+       aqui faria a peca fugir do dedo no meio do arraste. Num totem, encostar
+       e pegar de novo em seguida e o gesto mais comum que existe. */
+    if(el.classList.contains('dragging')) return;
     startFloating(el);
   }, 380);
 }
