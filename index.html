@@ -43,24 +43,41 @@
     display:flex;
     align-items:center;
     justify-content:center;
-    padding:20px;
   }
 
-  /* ===================== SIMULADOR DE TOTEM (9:16) ===================== */
+  /* ===================== PALCO / TOTEM (9:16) =====================
+     O jogo e desenhado num "palco" fixo de 450x800 e depois ampliado por inteiro
+     (transform:scale no #stage, calculado em JS) ate preencher a tela do totem,
+     que e 1080x1920 em pe.
+
+     Escalar o palco inteiro (em vez de deixar o #app crescer) e proposital:
+     dezenas de medidas usam clamp(min-px, Ncqh, max-px), e se o container
+     crescesse todo texto ficaria travado no seu maximo em px enquanto o resto
+     cresceria, desproporcionalizando a tela. */
+  #stage{
+    width:450px;
+    height:800px;
+    flex:0 0 auto;
+    transform-origin:center center;
+  }
   #app{
     position:relative;
-    width:min(450px, calc(100vw - 40px), calc((100vh - 40px) * 9 / 16));
-    height:min(800px, calc(100vh - 40px), calc((100vw - 40px) * 16 / 9));
+    width:100%;
+    height:100%;
     container-type:size;
     container-name:totem;
     overflow:hidden;
+    background:
+      radial-gradient(circle at 50% 38%, #6d28d9 0%, #3a0f8c 22%, #180a3d 48%, var(--bg-edge) 72%, var(--bg-void) 100%);
+  }
+  /* moldura decorativa: util pra visualizar o formato num monitor de computador,
+     mas atrapalha no totem real (cantos pretos) - some quando preenche a tela */
+  #stage:not(.fill) #app{
     border-radius:28px;
     box-shadow:
       0 0 0 10px #0b0b10,
       0 0 0 12px #232232,
       0 30px 90px rgba(0,0,0,0.75);
-    background:
-      radial-gradient(circle at 50% 38%, #6d28d9 0%, #3a0f8c 22%, #180a3d 48%, var(--bg-edge) 72%, var(--bg-void) 100%);
   }
 
   .glow-orb{
@@ -790,6 +807,7 @@
 </style>
 </head>
 <body>
+<div id="stage">
 <div id="app">
   <div class="glow-orb a"></div>
   <div class="glow-orb b"></div>
@@ -942,8 +960,30 @@
     <button class="btn block" onclick="goTo('menu')" style="margin-top:2cqh;">VOLTAR AO MENU</button>
   </section>
 </div>
+</div>
 
 <script>
+/* =========================================================
+   AJUSTE DE TELA (totem vertical 1080x1920, ou qualquer outra)
+   O palco tem sempre 450x800 por dentro; aqui so calculamos o quanto ele
+   precisa crescer pra preencher a tela, mantendo a proporcao.
+========================================================= */
+const STAGE_W = 450;
+const STAGE_H = 800;
+let stageScale = 1;
+
+function fitStage(){
+  const stage = document.getElementById('stage');
+  stageScale = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
+  stage.style.transform = 'scale(' + stageScale + ')';
+  /* ampliando de verdade = tela grande (totem): tira a moldura decorativa */
+  stage.classList.toggle('fill', stageScale > 1.05);
+}
+
+fitStage();
+window.addEventListener('resize', fitStage);
+window.addEventListener('orientationchange', fitStage);
+
 /* =========================================================
    NAVEGAÇÃO
 ========================================================= */
@@ -1270,7 +1310,11 @@ function spawnItem(){
   state.occupiedSlots.add(slot);
 
   const playArea = document.getElementById('playArea');
-  const rect = playArea.getBoundingClientRect();
+  /* clientWidth/clientHeight sao medidas de LAYOUT. getBoundingClientRect daria a
+     medida VISUAL, ja multiplicada pela escala do palco no totem - e como esses
+     valores viram style.left/top em px, usar o rect faria as pecas nascerem
+     gigantes e fora do lugar. */
+  const rect = { width: playArea.clientWidth, height: playArea.clientHeight };
   const roll = Math.random();
   let type, data;
 
@@ -1340,14 +1384,22 @@ function spawnItem(){
   launchFromCar(el, anchorX - x, anchorY - y);
 
   const expireMs = type === 'part' ? 5500 : 4000;
-  el._expireTimeout = setTimeout(() => {
-    if(document.body.contains(el) && !el.classList.contains('gone')){
-      gsap.killTweensOf(el);
-      el.classList.add('fading');
-      releaseItem(el);
-      setTimeout(() => el.remove(), 500);
+  /* a peca some sozinha depois de um tempo - mas NUNCA enquanto o jogador estiver
+     segurando ela. Antes nao havia essa checagem e a peca sumia da mao no meio do
+     arrasto, o que fazia o jogador perder a jogada sem entender o motivo.
+     Enquanto estiver sendo arrastada, adiamos a expiracao. */
+  const tentarExpirar = () => {
+    if(!document.body.contains(el) || el.classList.contains('gone')) return;
+    if(el.classList.contains('dragging')){
+      el._expireTimeout = setTimeout(tentarExpirar, 600);
+      return;
     }
-  }, expireMs);
+    gsap.killTweensOf(el);
+    el.classList.add('fading');
+    releaseItem(el);
+    setTimeout(() => el.remove(), 500);
+  };
+  el._expireTimeout = setTimeout(tentarExpirar, expireMs);
 }
 
 /* peça sai "arremessada" do centro do carro até seu lugar, depois flutua levemente à espera do jogador */
@@ -1418,13 +1470,20 @@ function attachDrag(el){
 
   el.addEventListener('pointermove', (e) => {
     if(!dragging) return;
+    /* e.clientX/Y e o rect sao coordenadas VISUAIS (ja multiplicadas pela escala
+       do palco), mas style.left/top esperam medida de LAYOUT. Por isso a distancia
+       percorrida pelo dedo e dividida pela escala - sem isso, no totem a peca
+       andaria mais rapido que o dedo e escaparia da mao do jogador.
+       Os limites tambem usam medida de layout (clientWidth/Height). */
     const areaRect = playArea.getBoundingClientRect();
+    const areaW = playArea.clientWidth;
+    const areaH = playArea.clientHeight;
     const itemW = el.offsetWidth;
     const itemH = el.offsetHeight;
-    let x = e.clientX - areaRect.left - offsetX;
-    let y = e.clientY - areaRect.top - offsetY;
-    x = Math.max(-itemW * 0.4, Math.min(areaRect.width - itemW * 0.6, x));
-    y = Math.max(-itemH * 0.4, Math.min(areaRect.height - itemH * 0.6, y));
+    let x = (e.clientX - areaRect.left - offsetX) / stageScale;
+    let y = (e.clientY - areaRect.top - offsetY) / stageScale;
+    x = Math.max(-itemW * 0.4, Math.min(areaW - itemW * 0.6, x));
+    y = Math.max(-itemH * 0.4, Math.min(areaH - itemH * 0.6, y));
     el.style.left = x + 'px';
     el.style.top = y + 'px';
     checkBinHover(el.getBoundingClientRect());
@@ -1548,13 +1607,12 @@ function triggerMover(el){
 
 function showFloatText(el, text, cls){
   const playArea = document.getElementById('playArea');
-  const areaRect = playArea.getBoundingClientRect();
-  const rect = el.getBoundingClientRect();
   const ft = document.createElement('div');
   ft.className = 'float-text ' + cls;
   ft.textContent = text;
-  ft.style.left = (rect.left - areaRect.left) + 'px';
-  ft.style.top = (rect.top - areaRect.top) + 'px';
+  /* medidas de LAYOUT (offsetParent = play-area), nao visuais */
+  ft.style.left = el.offsetLeft + 'px';
+  ft.style.top = el.offsetTop + 'px';
   playArea.appendChild(ft);
   setTimeout(() => ft.remove(), 900);
 }
