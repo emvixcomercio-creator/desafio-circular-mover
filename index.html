@@ -873,6 +873,49 @@
     font-size:15px;
     font-weight:600;
   }
+
+  /* ===================== MODO ATRACAO (demo) =====================
+     Parado no formulario de cadastro o totem nao chama ninguem. Depois de um
+     tempo sem toque o jogo se joga sozinho, com este aviso por cima.
+     pointer-events:none: o toque precisa chegar no documento pra derrubar a
+     demo, nao pode ser engolido pelo aviso. */
+  #demoOverlay{
+    position:absolute; inset:0; z-index:60;
+    display:none; pointer-events:none;
+    flex-direction:column; justify-content:flex-end; align-items:center;
+    gap:1.6cqh;
+    padding:0 4cqw 26cqh;
+  }
+  #demoOverlay.show{ display:flex; }
+  .demo-selo{
+    background:rgba(8,18,30,0.78);
+    border:2px solid rgba(255,255,255,0.28);
+    color:#fff; border-radius:999px;
+    padding:1.1cqh 4cqw;
+    font-size:clamp(13px,1.9cqh,17px); font-weight:800;
+    letter-spacing:.16em; text-transform:uppercase;
+    animation:demoSelo 2.6s ease-in-out infinite;
+  }
+  @keyframes demoSelo{ 0%,100%{opacity:.55} 50%{opacity:1} }
+  .demo-chamada{
+    background:linear-gradient(160deg,#ffb020,#ff7a00);
+    color:#20160a;
+    border-radius:22px;
+    padding:2.1cqh 6cqw;
+    max-width:80%;
+    font-size:clamp(20px,3.9cqh,31px); font-weight:900;
+    letter-spacing:.03em; text-transform:uppercase;
+    box-shadow:0 10px 30px rgba(0,0,0,.45), 0 0 32px rgba(255,176,32,.55);
+    animation:demoPulso 1.5s ease-in-out infinite;
+    text-align:center; line-height:1.15;
+  }
+  @keyframes demoPulso{
+    0%,100%{ transform:scale(1);   box-shadow:0 10px 30px rgba(0,0,0,.45), 0 0 26px rgba(255,176,32,.45); }
+    50%    { transform:scale(1.06); box-shadow:0 14px 38px rgba(0,0,0,.5),  0 0 46px rgba(255,176,32,.75); }
+  }
+  @media (prefers-reduced-motion: reduce){
+    .demo-selo, .demo-chamada{ animation:none; }
+  }
 </style>
 </head>
 <body>
@@ -960,6 +1003,12 @@
     <div class="game-bg"></div>
     <div class="car-stage" id="carStageA"></div>
     <div class="car-stage" id="carStageB"></div>
+
+    <!-- aviso do modo atracao: so aparece quando o jogo esta se jogando sozinho -->
+    <div id="demoOverlay">
+      <div class="demo-selo">Demonstração</div>
+      <div class="demo-chamada">Toque para jogar</div>
+    </div>
 
     <!-- placar e tempo reais, em chips no espaço livre acima do carro -->
     <div class="hud-chip" id="scoreChip">
@@ -1078,6 +1127,14 @@ function goTo(key){
   // totem em estande: telas de fim de partida voltam sozinhas pro cadastro
   if(key === 'results' || key === 'ranking') agendarVoltaAoInicio();
   else cancelarVoltaAoInicio();
+
+  /* parado em qualquer tela de espera, o totem comeca a se jogar sozinho.
+     Sem isso, quem preenche o cadastro e vai embora deixa a maquina travada
+     no menu ou nas instrucoes ate alguem mexer - essas duas telas nao tinham
+     nenhum tempo limite. */
+  if(key === 'cadastro') agendarDemo(DEMO_OCIOSO_MS);
+  else if(key === 'menu' || key === 'instructions') agendarDemo(DEMO_LEITURA_MS);
+  else cancelarDemo();
 }
 
 /* =========================================================
@@ -1115,6 +1172,121 @@ function cancelarVoltaAoInicio(){
 // enquanto a pessoa estiver mexendo, o totem espera - so volta se parar mesmo
 ['pointerdown','keydown'].forEach(ev =>
   document.addEventListener(ev, () => { if(timerInatividade) agendarVoltaAoInicio(); }, true));
+
+/* =========================================================
+   MODO ATRACAO - o jogo se jogando sozinho
+
+   Parado no cadastro o totem nao convida ninguem. Depois de DEMO_OCIOSO_MS
+   sem toque, a maquina comeca uma partida sozinha: um robo arrasta as pecas
+   ate o cesto certo, como se tivesse alguem jogando.
+
+   Aqui o robo nao simula o dedo evento a evento - ele anima a peca ate o
+   cesto e chama resolveDrop direto. Simular pointermove daria o mesmo
+   resultado visual com muito mais chance de quebrar.
+
+   Como a demo sai do ar: qualquer toque ou tecla DE VERDADE. Eventos do robo
+   vem com isTrusted:false, e e so isso que separa um do outro.
+
+   A demo nunca grava nada: nao passa pelo cadastro e nao salva no ranking.
+========================================================= */
+const DEMO_OCIOSO_MS  = 20000;   // parado no cadastro
+/* menu e instrucoes pedem mais folga: ali a pessoa esta LENDO, e derrubar a
+   tela embaixo de quem esta lendo as regras e pior do que esperar um pouco */
+const DEMO_LEITURA_MS = 45000;
+const DEMO_PAUSA_MS   = 2200;
+let demoAtiva = false;
+let demoTimerOcioso = null, demoTimerBot = null, demoTimerRodada = null;
+
+/* guarda a janela da tela atual: quem mexe na tela quer adiar a demo, nao
+   trocar o tempo dela - por isso o listener chama agendarDemo() sem argumento */
+let demoJanela = DEMO_OCIOSO_MS;
+function agendarDemo(ms){
+  cancelarDemo();
+  if(ms) demoJanela = ms;
+  demoTimerOcioso = setTimeout(entrarNaDemo, demoJanela);
+}
+function cancelarDemo(){
+  if(demoTimerOcioso){ clearTimeout(demoTimerOcioso); demoTimerOcioso = null; }
+}
+
+function entrarNaDemo(){
+  if(demoAtiva) return;
+  cancelarDemo();
+  demoAtiva = true;
+  currentPlayerName = '';
+  document.getElementById('demoOverlay').classList.add('show');
+  goTo('game');
+  startGame();
+  demoTimerBot = setTimeout(botJoga, 900);
+}
+
+function sairDaDemo(){
+  if(!demoAtiva) return;
+  demoAtiva = false;
+  if(demoTimerBot){ clearTimeout(demoTimerBot); demoTimerBot = null; }
+  if(demoTimerRodada){ clearTimeout(demoTimerRodada); demoTimerRodada = null; }
+  document.getElementById('demoOverlay').classList.remove('show');
+  clearBinHover();
+  stopGame(true);            // silencioso: nao chama endGame, nao salva ranking
+  goTo('cadastro');
+}
+
+function reiniciarDemo(){
+  if(!demoAtiva) return;
+  startGame();
+  demoTimerBot = setTimeout(botJoga, 900);
+}
+
+function botJoga(){
+  if(!demoAtiva) return;
+  const pecas     = Array.from(document.querySelectorAll('#playArea .spawn-item.part[data-bin]'));
+  const especiais = Array.from(document.querySelectorAll('#playArea .spawn-item.special'));
+
+  if(especiais.length){
+    triggerMover(especiais[0]);                 // o selo MOVER vale pontos: pega sempre
+  } else if(pecas.length && Math.random() > 0.12){
+    /* deixa passar uma peca de vez em quando: acertar 100% parece video
+       gravado, e a graca e parecer que tem alguem jogando */
+    arrastaAteOCesto(pecas[Math.floor(Math.random() * pecas.length)]);
+  }
+  demoTimerBot = setTimeout(botJoga, 520 + Math.random() * 460);
+}
+
+function arrastaAteOCesto(el){
+  const bin = el.dataset.bin;
+  const cesto = document.getElementById(bin === 'recycle' ? 'binRecycle' : 'binHazard');
+  const playArea = document.getElementById('playArea');
+
+  /* rect e medida VISUAL (ja multiplicada pela escala do palco) e style.left/top
+     e medida de LAYOUT - mesma conversao que o arraste de verdade faz */
+  const areaRect = playArea.getBoundingClientRect();
+  const binRect  = cesto.getBoundingClientRect();
+  const destX = (binRect.left + binRect.width  / 2 - areaRect.left) / stageScale - el.offsetWidth  / 2;
+  const destY = (binRect.top  + binRect.height / 2 - areaRect.top ) / stageScale - el.offsetHeight / 2;
+
+  gsap.killTweensOf(el);                        // para o balanco da peca parada
+  el.classList.add('dragging');
+  cesto.classList.add('drag-over');
+
+  gsap.to(el, {
+    left: destX, top: destY, duration: 0.5, ease: 'power2.inOut',
+    onComplete: () => {
+      cesto.classList.remove('drag-over');
+      el.classList.remove('dragging');
+      /* a peca pode ter expirado no meio do caminho - resolveDrop num elemento
+         ja removido quebraria a demo */
+      if(el.isConnected && demoAtiva) resolveDrop(el, bin);
+    }
+  });
+}
+
+/* qualquer toque humano derruba a demo na hora (isTrusted separa do robo) */
+['pointerdown','keydown'].forEach(ev =>
+  document.addEventListener(ev, (e) => {
+    if(!e.isTrusted) return;
+    if(demoAtiva){ e.stopPropagation(); sairDaDemo(); }
+    else if(demoTimerOcioso) agendarDemo();
+  }, true));
 
 function exitGame(){
   stopGame(true);
@@ -1387,6 +1559,12 @@ function tickTimer(now){
 }
 
 function endGame(){
+  /* partida da demo: nao tem jogador, entao nao vai pro resultado nem entra no
+     ranking do dia - so emenda a proxima rodada e segue chamando publico */
+  if(demoAtiva){
+    demoTimerRodada = setTimeout(reiniciarDemo, DEMO_PAUSA_MS);
+    return;
+  }
   document.getElementById('resultScore').textContent = Math.round(state.score);
   document.getElementById('resultLevel').textContent = currentLevel(state.score);
   document.getElementById('resultCombo').textContent = 'x' + state.bestCombo;
@@ -1872,6 +2050,10 @@ function renderRanking(){
     listEl.appendChild(row);
   });
 }
+
+/* a tela de cadastro ja nasce ativa pelo HTML, sem passar pelo goTo - entao o
+   relogio da demo precisa comecar a contar aqui, no carregamento */
+agendarDemo(DEMO_OCIOSO_MS);
 </script>
 </body>
 </html>
