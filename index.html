@@ -259,6 +259,40 @@
     margin:0 auto 3cqh;
     line-height:1.5;
   }
+  /* ===================== ASSOCIADO (pergunta do fim da partida) =====================
+     Pedido do cliente na reuniao de 2026-08-25: no fim de cada partida, a
+     pergunta "Ja e nosso associado?", uma apresentacao curta e os dados da
+     empresa. Reaproveita o visual da tela de cadastro - foi assim que ele
+     pediu, "na mesma tela da inicial de cadastro". A logo entra menor aqui:
+     esta tela tem mais conteudo e nao pode virar rolagem no totem. */
+  #screen-associado{ justify-content:center; background:#ffffff; }
+  #screen-associado .menu-logo{ width:38cqw; max-width:165px; margin-bottom:1.4cqh; }
+  #screen-associado .cadastro-title{ margin-bottom:1.4cqh; }
+  .assoc-choice{ display:flex; gap:12px; width:100%; max-width:420px; margin-bottom:1.4cqh; }
+  .assoc-btn{
+    flex:1 1 0; cursor:pointer; font-family:inherit;
+    font-size:clamp(15px,2.4cqh,18px); font-weight:900; letter-spacing:1px;
+    color:var(--inesfa-blue); background:#f6f9fb;
+    border:2px solid #dbe6ee; border-radius:14px; padding:1.5cqh 2cqw;
+    transition:background .15s ease, color .15s ease, border-color .15s ease;
+  }
+  .assoc-btn.on{ color:#fff; background:var(--inesfa-blue); border-color:var(--inesfa-blue); }
+  .assoc-btn:active{ transform:scale(0.97); }
+  .assoc-pitch{
+    text-align:center; color:#3a4a58; font-size:clamp(12.5px,1.95cqh,14.5px);
+    font-weight:500; max-width:400px; margin:0 auto 2cqh; line-height:1.45;
+  }
+  .assoc-pitch strong{ color:var(--inesfa-green-dark); font-weight:800; }
+  #screen-associado .btn{
+    animation:none;
+    color:#fff; background:linear-gradient(135deg, var(--inesfa-green), var(--inesfa-green-dark));
+    box-shadow:0 10px 22px rgba(47,158,82,0.3); margin-top:0.6cqh;
+  }
+  #screen-associado .btn.secondary{
+    color:var(--inesfa-blue); background:#fff; border:2px solid var(--inesfa-blue);
+    box-shadow:none;
+  }
+
   .cadastro-form{
     width:100%; max-width:420px;
     display:flex; flex-direction:column; gap:16px;
@@ -1064,19 +1098,51 @@
         </div>
       </div>
       <div class="menu-actions">
-        <button class="btn block" onclick="proximoJogador()">PRÓXIMO JOGADOR</button>
+        <button class="btn block" onclick="goTo('associado')">CONTINUAR</button>
         <button class="btn secondary block" onclick="goTo('ranking')">VER RANKING</button>
-        <button class="btn secondary block" onclick="goTo('menu')">MENU PRINCIPAL</button>
+        <button class="btn secondary block" onclick="proximoJogador()">PRÓXIMO JOGADOR</button>
       </div>
     </div>
   </section>
 
   <!-- ===================== RANKING ===================== -->
+  <!-- ===================== ASSOCIADO (pergunta do fim da partida) ===================== -->
+  <section class="screen" id="screen-associado">
+    <img class="menu-logo" src="assets/logo-inesfa.png" alt="INESFA - Instituto Nacional da Reciclagem">
+    <h1 class="cadastro-title">Já é nosso associado?</h1>
+    <div class="assoc-choice">
+      <button type="button" class="assoc-btn" data-assoc="sim">SIM</button>
+      <button type="button" class="assoc-btn" data-assoc="nao">NÃO</button>
+    </div>
+    <div class="field-error" id="erroAssoc" style="text-align:center; margin-bottom:1cqh;">Escolha sim ou não.</div>
+    <!-- comeca pelo ganho, nao pela instituicao. Cada jogo tem um texto no
+         angulo do proprio jogo. Nada aqui promete beneficio exclusivo de
+         associado: o que o instituto conquistou vale pro setor, e o que a
+         associacao entrega e suporte e representacao.
+         Fonte: inesfa.org.br (Quem somos / Associe-se). -->
+    <p class="assoc-pitch"><strong>Destinar certo tem regra — e ter quem te oriente vale dinheiro:</strong> associado tem orientação jurídica sobre licenças e destinação, a marca divulgada no site do instituto e o setor defendido no Congresso.</p>
+    <form class="cadastro-form" id="associadoForm" novalidate>
+      <div class="field-group">
+        <label class="field-label" for="campoEmpresa">Nome da Empresa</label>
+        <input class="field-input" type="text" id="campoEmpresa" placeholder="Razão social ou nome fantasia" autocomplete="off">
+        <div class="field-error" id="erroEmpresa">Digite o nome da empresa.</div>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="campoCnpj">CNPJ</label>
+        <input class="field-input" type="tel" id="campoCnpj" inputmode="numeric" placeholder="00.000.000/0000-00" autocomplete="off" maxlength="18">
+        <div class="field-error" id="erroCnpj">Digite um CNPJ válido.</div>
+      </div>
+      <button type="submit" class="btn block">ENVIAR</button>
+      <button type="button" class="btn secondary block" onclick="pularAssociado()">AGORA NÃO</button>
+    </form>
+  </section>
+
   <section class="screen" id="screen-ranking">
     <div class="top-bar">
       <div class="icon-btn" onclick="goTo('menu')">←</div>
       <div class="brand-name" style="font-size:13px;">Ranking do Dia</div>
-      <div style="width:40px;"></div>
+      <!-- botao da equipe do evento: baixa os cadastros do totem em CSV -->
+      <div class="icon-btn" onclick="exportarLeads()" title="Baixar cadastros">&#8595;</div>
     </div>
     <div class="ranking-list" id="rankingList"></div>
     <div style="flex:1;"></div>
@@ -1118,6 +1184,7 @@ function goTo(key){
     'instructions':'screen-instructions',
     'game':'screen-game',
     'results':'screen-results',
+    'associado':'screen-associado',
     'ranking':'screen-ranking'
   };
   const el = document.getElementById(map[key]);
@@ -1125,7 +1192,7 @@ function goTo(key){
   requestAnimationFrame(() => el.classList.add('fade-in'));
   if(key === 'ranking') renderRanking();
   // totem em estande: telas de fim de partida voltam sozinhas pro cadastro
-  if(key === 'results' || key === 'ranking') agendarVoltaAoInicio();
+  if(key === 'results' || key === 'associado' || key === 'ranking') agendarVoltaAoInicio();
   else cancelarVoltaAoInicio();
 
   /* parado em qualquer tela de espera, o totem comeca a se jogar sozinho.
@@ -1998,6 +2065,153 @@ function showFloatText(el, text, cls){
    RANKING (LOCALSTORAGE, POR TOTEM)
 ========================================================= */
 const RANKING_KEY = 'circularMoverRanking';
+
+/* =========================================================
+   ASSOCIADO (pergunta do fim da partida)
+
+   Pedido do cliente na reuniao de 2026-08-25: no fim de cada partida, perguntar
+   "Ja e nosso associado?", mostrar uma apresentacao bem curta e pegar Nome da
+   Empresa e CNPJ. Os dados entram no MESMO registro do cadastro daquele
+   jogador - um lead so, com pessoa e empresa juntas. Como todo o resto, fica no
+   localStorage do proprio totem.
+========================================================= */
+let assocResposta = null;
+
+document.querySelectorAll('.assoc-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    assocResposta = btn.dataset.assoc;
+    document.querySelectorAll('.assoc-btn').forEach(o => o.classList.toggle('on', o === btn));
+    document.getElementById('erroAssoc').classList.remove('show');
+  });
+});
+
+/* formata 00.000.000/0000-00 enquanto digita: no totem o teclado e o do
+   sistema e ninguem vai pontuar CNPJ na mao */
+function mascaraCnpj(valor){
+  const d = valor.replace(/\D/g, '').slice(0, 14);
+  let out = d.slice(0, 2);
+  if(d.length > 2)  out += '.' + d.slice(2, 5);
+  if(d.length > 5)  out += '.' + d.slice(5, 8);
+  if(d.length > 8)  out += '/' + d.slice(8, 12);
+  if(d.length > 12) out += '-' + d.slice(12, 14);
+  return out;
+}
+
+/* valida os dois digitos verificadores. Vale a pena validar de verdade: CNPJ
+   errado e lead morto, e no totem a pessoa digita com pressa */
+function validarCnpj(valor){
+  const d = valor.replace(/\D/g, '');
+  if(d.length !== 14) return false;
+  if(new Set(d).size === 1) return false;   /* 00000000000000 e afins */
+  const digito = (base) => {
+    let peso = base.length - 7, soma = 0;
+    for(let i = 0; i < base.length; i++){
+      soma += Number(base[i]) * peso--;
+      if(peso < 2) peso = 9;
+    }
+    const r = soma % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  return digito(d.slice(0,12)) === Number(d[12]) && digito(d.slice(0,13)) === Number(d[13]);
+}
+
+document.getElementById('campoCnpj').addEventListener('input', (e) => {
+  e.target.value = mascaraCnpj(e.target.value);
+});
+
+/* junta empresa e resposta ao cadastro que a pessoa preencheu antes de jogar.
+   Se aquele registro nao estiver la, grava um novo em vez de perder o dado. */
+function salvarAssociado(dados){
+  let lista = [];
+  try{
+    lista = JSON.parse(localStorage.getItem(CADASTRO_KEY)) || [];
+  } catch(e){ lista = []; }
+  const ultimo = lista[lista.length - 1];
+  if(ultimo && ultimo.nome === currentPlayerName && !ultimo.empresa){
+    Object.assign(ultimo, dados);
+  } else {
+    lista.push(Object.assign({ nome: currentPlayerName || '', data: new Date().toISOString() }, dados));
+  }
+  localStorage.setItem(CADASTRO_KEY, JSON.stringify(lista));
+}
+
+function limparAssociado(){
+  assocResposta = null;
+  document.querySelectorAll('.assoc-btn').forEach(o => o.classList.remove('on'));
+  document.getElementById('campoEmpresa').value = '';
+  document.getElementById('campoCnpj').value = '';
+  document.querySelectorAll('#screen-associado .field-input').forEach(el => el.classList.remove('invalid'));
+  document.querySelectorAll('#screen-associado .field-error').forEach(el => el.classList.remove('show'));
+}
+
+function pularAssociado(){
+  limparAssociado();
+  goTo('ranking');
+}
+
+document.getElementById('associadoForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const empresaEl = document.getElementById('campoEmpresa');
+  const cnpjEl = document.getElementById('campoCnpj');
+
+  const empresa = empresaEl.value.trim();
+  const cnpj = cnpjEl.value.trim();
+
+  const respostaValida = assocResposta !== null;
+  const empresaValida = empresa.length >= 2;
+  const cnpjValido = validarCnpj(cnpj);
+
+  document.getElementById('erroAssoc').classList.toggle('show', !respostaValida);
+  empresaEl.classList.toggle('invalid', !empresaValida);
+  document.getElementById('erroEmpresa').classList.toggle('show', !empresaValida);
+  cnpjEl.classList.toggle('invalid', !cnpjValido);
+  document.getElementById('erroCnpj').classList.toggle('show', !cnpjValido);
+
+  if(!respostaValida || !empresaValida || !cnpjValido) return;
+
+  salvarAssociado({ associado: assocResposta, empresa, cnpj });
+  limparAssociado();
+  goTo('ranking');
+});
+
+/* =========================================================
+   EXPORTAR CADASTROS
+
+   O INESFA vai ligar pra essas pessoas depois do evento, entao a lista precisa
+   sair do totem - ate aqui ela so existia no localStorage deste aparelho e se
+   perdia se a maquina fosse limpa. O CSV e gerado na hora, sem servidor e sem
+   internet. Separador ";" e BOM no comeco porque quem abre isso abre no Excel
+   em portugues, que senao quebra os acentos e joga tudo numa coluna so.
+========================================================= */
+function exportarLeads(){
+  let lista = [];
+  try{
+    lista = JSON.parse(localStorage.getItem(CADASTRO_KEY)) || [];
+  } catch(e){ lista = []; }
+
+  if(!lista.length){
+    alert('Nenhum cadastro guardado neste totem ainda.');
+    return;
+  }
+
+  const campos  = ['data','nome','telefone','email','associado','empresa','cnpj'];
+  const titulos = ['Data','Nome','Telefone','E-mail','Ja e associado','Empresa','CNPJ'];
+  const escapa = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+
+  const linhas = [titulos.map(escapa).join(';')];
+  lista.forEach(item => linhas.push(campos.map(c => escapa(item[c])).join(';')));
+
+  /* BOM na frente e quebra de linha do Windows: o Excel em portugues so
+     respeita os acentos e as colunas assim */
+  const blob = new Blob(['\ufeff' + linhas.join('\r\n')], { type:'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'cadastros-circular-mover-' + todayKey() + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 0);
+}
 
 function todayKey(){
   const d = new Date();
